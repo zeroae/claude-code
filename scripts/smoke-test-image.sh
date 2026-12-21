@@ -83,6 +83,15 @@ case "$1" in
     t3 --version
     test -x /usr/local/bin/t3-desktop
     test -s /opt/t3-desktop/resources/app.asar
+    node <<'APPIMAGE'
+const fs=require('fs');
+const path='/opt/t3-code/T3-Code.AppImage';
+const fd=fs.openSync(path,'r'),header=Buffer.alloc(64);
+try{if(fs.readSync(fd,header,0,64,0)!==64)throw Error('Truncated AppImage');}finally{fs.closeSync(fd);}
+const expectedMachine=process.arch==='arm64'?183:62;
+if(header.subarray(0,4).toString('hex')!=='7f454c46'||header[4]!==2||header[5]!==1||header.subarray(8,11).toString('hex')!=='414902'||header.readUInt16LE(18)!==expectedMachine||!(fs.statSync(path).mode&0o111))throw Error('Invalid or wrong-platform T3 AppImage');
+console.log('Original T3 AppImage present:',process.arch);
+APPIMAGE
     ldd /opt/t3-desktop/t3code > /tmp/desktop-libs
     if grep 'not found' /tmp/desktop-libs; then exit 1; fi
     ELECTRON_RUN_AS_NODE=1 /opt/t3-desktop/t3code -e 'console.log("Desktop Electron:",process.versions.electron)'

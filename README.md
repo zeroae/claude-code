@@ -182,6 +182,15 @@ docker compose --profile t3 down
 
 The T3 image also includes the Linux Electron desktop app as `t3-desktop`, unpacked from the official Debian package with native build tools, so cross-platform builds need neither a target-architecture extractor nor FUSE. The separate `t3` command runs the standalone server.
 
+The original Linux AppImage is also bundled at `/opt/t3-code/T3-Code.AppImage`, matching the image's AMD64 or ARM64 architecture. Its SHA-512 is verified against the upstream release metadata. The Windows x64 desktop installer remains at `/opt/t3-code/win32-x64/T3-Code-Setup.exe`.
+
+```bash
+# Copy the original desktop installers to your workspace.
+docker compose run --rm --entrypoint cp t3 /opt/t3-code/T3-Code.AppImage /workspace/T3-Code.AppImage
+docker compose run --rm --entrypoint cp t3 /opt/t3-code/win32-x64/T3-Code-Setup.exe /workspace/T3-Code-Setup.exe
+chmod +x T3-Code.AppImage
+```
+
 On a Linux host running X11 or XWayland, pass the display and its Xauthority file:
 
 ```bash
