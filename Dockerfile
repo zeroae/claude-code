@@ -6,7 +6,7 @@ ARG CODEX_VERSION=0.169.0
 FROM --platform=$BUILDPLATFORM amazonlinux:2023 AS t3-desktop
 ARG T3CODE_VERSION
 ARG TARGETARCH
-RUN dnf install -y binutils tar xz && dnf clean all
+RUN dnf install -y binutils tar xz openssl && dnf clean all
 WORKDIR /tmp
 RUN set -eu; \
     case "$TARGETARCH" in amd64|arm64) ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac; \
@@ -20,6 +20,29 @@ RUN set -eu; \
     test -x /tmp/t3-desktop/t3code; \
     test -s /tmp/t3-desktop/resources/app.asar; \
     rm /tmp/t3.deb /tmp/data.tar.xz
+
+# Preserve the original distributable as well as the unpacked desktop runtime.
+# Download and verify it without executing its target-architecture launcher.
+RUN set -eu; \
+    case "$TARGETARCH" in \
+        amd64) APPIMAGE_ARCH=x86_64; RELEASE_METADATA=latest-linux.yml ;; \
+        arm64) APPIMAGE_ARCH=arm64; RELEASE_METADATA=latest-linux-arm64.yml ;; \
+        *) echo "Unsupported architecture" >&2; exit 1 ;; \
+    esac; \
+    RELEASE_URL="https://github.com/pingdotgg/t3code/releases/download/v${T3CODE_VERSION}"; \
+    curl -fsSL "${RELEASE_URL}/${RELEASE_METADATA}" -o /tmp/appimage-release.yml; \
+    APPIMAGE_NAME=$(sed -n 's/^path: //p' /tmp/appimage-release.yml); \
+    case "$APPIMAGE_NAME" in \
+        "T3-Code-${APPIMAGE_ARCH}.AppImage"|"T3-Code-${T3CODE_VERSION}-${APPIMAGE_ARCH}.AppImage") ;; \
+        *) echo "Unexpected AppImage name in release metadata: $APPIMAGE_NAME" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "${RELEASE_URL}/${APPIMAGE_NAME}" -o /tmp/T3-Code.AppImage; \
+    EXPECTED_SHA512=$(sed -n 's/^sha512: //p' /tmp/appimage-release.yml); \
+    ACTUAL_SHA512=$(openssl dgst -sha512 -binary /tmp/T3-Code.AppImage | base64 -w0); \
+    test -n "$EXPECTED_SHA512"; \
+    test "$ACTUAL_SHA512" = "$EXPECTED_SHA512"; \
+    chmod +x /tmp/T3-Code.AppImage; \
+    rm /tmp/appimage-release.yml
 
 FROM amazonlinux:2023 AS base
 # Install dependencies
@@ -163,6 +186,7 @@ RUN dnf install -y gtk3 nss alsa-lib cups-libs mesa-libgbm libxkbcommon \
     libXScrnSaver libXtst dejavu-sans-fonts xdg-utils desktop-file-utils \
     shared-mime-info && dnf clean all
 COPY --from=t3-desktop /tmp/t3-desktop /opt/t3-desktop
+COPY --from=t3-desktop /tmp/T3-Code.AppImage /opt/t3-code/T3-Code.AppImage
 RUN ln -s /opt/t3-desktop/t3code /usr/local/bin/t3-desktop
 
 # Windows payloads can be extracted for use on a Windows x64 host.
